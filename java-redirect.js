@@ -13,7 +13,7 @@ const getReplaceAlgorithm = async version => {
   const versionInt = parseInt(version, 10) || 21;
   const [moduleMap, javaFxModuleMap] = versionInt >= 11
     ? await Promise.all([computeModuleMap(versionInt), computeModuleMap(10)])
-    : null;
+    : [{}, {}];
 	switch (versionInt) {
 		case 8:
 			return url => url.replace(/^https?\:\/\/docs\.oracle\.com\/javase\/(?:[678]|(?:1\.(?:(?:5\.0)|(?:4\.2)|[3])))/g, 'https://docs.oracle.com/javase/8');
