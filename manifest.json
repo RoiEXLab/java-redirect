@@ -14,7 +14,7 @@
   ],
   "host_permissions": ["*://docs.oracle.com/*", "*://openjfx.io/*"],
   "background": {
-    "scripts": ["java-redirect.js"]
+    "scripts": ["redirect-rules.js", "java-redirect.js"]
   },
   "options_ui": {
     "page": "settings.html"

@@ -1,0 +1,20 @@
+{
+  "name": "java-redirect",
+  "private": true,
+  "description": "Development tooling for the Java-Redirector Firefox add-on",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "test:corpus": "node scripts/check-corpus.mjs",
+    "update-modules": "node scripts/update-module-maps.mjs",
+    "lint": "web-ext lint",
+    "start": "web-ext run",
+    "build": "web-ext build --overwrite-dest"
+  },
+  "devDependencies": {
+    "web-ext": "^8.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
