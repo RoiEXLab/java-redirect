@@ -72,20 +72,80 @@ test('ignores non-HTML requests and pages that need no redirect', async () => {
   assert.equal(calls.head.length, 0);
 });
 
-test('settings page offers default plus every supported version', () => {
+// Minimal browser.i18n.getMessage over a real _locales/<locale>/messages.json.
+const i18nFor = locale => {
+  const messages = JSON.parse(read(`_locales/${locale}/messages.json`));
+  return {
+    getUILanguage: () => locale.replace('_', '-'),
+    getMessage: (name, substitutions = []) => {
+      const args = [].concat(substitutions);
+      const { message, placeholders = {} } = messages[name];
+      return message
+        .replace(/\$(\w+)\$/g, (_, key) => placeholders[key.toLowerCase()].content)
+        .replace(/\$(\d)/g, (_, n) => args[n - 1]);
+    },
+  };
+};
+
+// Runs settings.html's scripts against a fake DOM; returns the texts and options it rendered.
+const renderSettings = locale => {
   const html = read('settings.html');
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]);
   assert.deepEqual(scripts, ['redirect-rules.js', 'settings.js']);
 
+  const translated = [...html.matchAll(/data-i18n="(\w+)"/g)].map(m => ({ dataset: { i18n: m[1] }, textContent: '' }));
   const options = [];
   const select = { add: option => options.push(option), addEventListener() {} };
+  const documentElement = {};
   const context = vm.createContext({
-    document: { getElementById: () => select, addEventListener() {} },
+    document: {
+      documentElement,
+      getElementById: () => select,
+      querySelectorAll: () => translated,
+      addEventListener() {},
+    },
     Option: function (text, value) { return { text, value }; },
-    browser: {},
+    browser: { i18n: i18nFor(locale) },
   });
   for (const script of scripts) vm.runInContext(read(script), context, { filename: script });
+  return { lang: documentElement.lang, texts: translated.map(t => t.textContent), options };
+};
 
+test('settings page offers default plus every supported version', () => {
+  const { options } = renderSettings('en_GB');
   assert.deepEqual(options[0], { text: 'Default (Java 27)', value: 'default' });
   assert.deepEqual(options.slice(1).map(o => o.value), Array.from({ length: 20 }, (_, i) => String(27 - i)));
+});
+
+test('settings page is translated', () => {
+  const english = renderSettings('en_GB');
+  assert.equal(english.lang, 'en-GB');
+  assert.deepEqual(english.texts, ['Preferences', 'Select Redirection Version']);
+  const german = renderSettings('de');
+  assert.equal(german.lang, 'de');
+  assert.deepEqual(german.texts, ['Einstellungen', 'Java-Version für die Weiterleitung']);
+  assert.deepEqual(german.options[0], { text: 'Standard (Java 27)', value: 'default' });
+});
+
+test('every locale defines the same messages and placeholders as the default locale', () => {
+  const messagesOf = locale => JSON.parse(read(`_locales/${locale}/messages.json`));
+  const defaults = messagesOf(manifest.default_locale);
+  for (const locale of ['de']) {
+    const messages = messagesOf(locale);
+    assert.deepEqual(Object.keys(messages).sort(), Object.keys(defaults).sort(), locale);
+    for (const [name, { placeholders = {} }] of Object.entries(defaults)) {
+      assert.deepEqual(Object.keys(messages[name].placeholders ?? {}), Object.keys(placeholders), `${locale}: ${name}`);
+    }
+  }
+});
+
+test('every message used by the manifest and settings page exists', () => {
+  const defaults = JSON.parse(read(`_locales/${manifest.default_locale}/messages.json`));
+  const used = [
+    ...[...read('manifest.json').matchAll(/__MSG_(\w+)__/g)].map(m => m[1]),
+    ...[...read('settings.html').matchAll(/data-i18n="(\w+)"/g)].map(m => m[1]),
+    ...[...read('settings.js').matchAll(/getMessage\('(\w+)'/g)].map(m => m[1]),
+  ];
+  assert.ok(used.length >= 5);
+  for (const name of used) assert.ok(defaults[name], `missing message ${name}`);
 });

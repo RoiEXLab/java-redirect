@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Java-Redirector",
-  "version": "7.0",
-  "description": "Redirects your Browser to the newest version of the javadocs",
+  "name": "__MSG_extensionName__",
+  "version": "7.1",
+  "description": "__MSG_extensionDescription__",
+  "default_locale": "en_GB",
   "icons": {
     "48": "icons/java-redirect-48.png"
   },

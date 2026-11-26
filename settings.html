@@ -2,11 +2,48 @@
 <html>
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      :root {
+        /* Follow the browser's light/dark theme, using its native colors and form controls. */
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        font-size: 16px;
+      }
+      /* No background: in about:addons the page is embedded in the add-on's card and stays
+         transparent to match it; on its own (e.g. on Android) the theme's background is used. */
+      body {
+        margin: 0;
+        padding: 16px;
+      }
+      main {
+        max-width: 28rem;
+        margin: 0 auto;
+      }
+      h1 {
+        font-size: 1.25rem;
+        margin: 0 0 1rem;
+      }
+      label {
+        display: block;
+        margin-bottom: 0.5rem;
+      }
+      select {
+        display: block;
+        width: 100%;
+        min-height: 44px; /* comfortable touch target */
+        padding: 0.5rem;
+        font: inherit;
+        box-sizing: border-box;
+      }
+    </style>
   </head>
   <body>
-    <h3>Preferences</h3>
-    <label for="settings">Select Redirection Version</label>
-    <select id="settings"></select>
+    <main>
+      <h1 data-i18n="settingsTitle">Preferences</h1>
+      <label for="settings" data-i18n="settingsVersionLabel">Select Redirection Version</label>
+      <select id="settings"></select>
+    </main>
     <script src="redirect-rules.js"></script>
     <script src="settings.js"></script>
   </body>

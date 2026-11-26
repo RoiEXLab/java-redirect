@@ -1,0 +1,20 @@
+{
+  "extensionName": {
+    "message": "Java-Redirector"
+  },
+  "extensionDescription": {
+    "message": "Leitet Ihren Browser automatisch auf die neueste Version der öffentlichen Javadocs um."
+  },
+  "settingsTitle": {
+    "message": "Einstellungen"
+  },
+  "settingsVersionLabel": {
+    "message": "Java-Version für die Weiterleitung"
+  },
+  "settingsDefaultVersion": {
+    "message": "Standard (Java $VERSION$)",
+    "placeholders": {
+      "version": { "content": "$1" }
+    }
+  }
+}

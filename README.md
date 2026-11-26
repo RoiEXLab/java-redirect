@@ -22,6 +22,8 @@ Requires Node.js 22+. Run `npm install` once.
 The rewrite rules live in `redirect-rules.js`, which has no WebExtension dependencies so it can be tested with Node.
 `java-redirect.js` is the background script glue around it.
 
+Texts shown to users (the add-on's name and description, and the settings page) are translated in `_locales/<language>/messages.json`; `en_GB` is the default, matching the default language of the AMO listing. `npm test` checks that every language defines the same messages. AMO takes the name and summary of each language from these files when a new version is uploaded.
+
 #### Corpus check
 
 `scripts/check-corpus.mjs` downloads the class indexes (`allclasses-noframe.html`, `type-search-index.js`, `element-list`) of every published Javadoc version, cached in `.cache/javadoc/`. It rewrites every old page for every target version and compares the result with the pages that really exist in the target version:

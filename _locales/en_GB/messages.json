@@ -1,0 +1,25 @@
+{
+  "extensionName": {
+    "message": "Java-Redirector",
+    "description": "Name of the add-on."
+  },
+  "extensionDescription": {
+    "message": "Redirects your Browser to the newest version of the javadocs",
+    "description": "Short description of the add-on, also used as the summary on addons.mozilla.org."
+  },
+  "settingsTitle": {
+    "message": "Preferences",
+    "description": "Heading of the settings page."
+  },
+  "settingsVersionLabel": {
+    "message": "Select Redirection Version",
+    "description": "Label of the dropdown that selects the Java version to redirect to."
+  },
+  "settingsDefaultVersion": {
+    "message": "Default (Java $VERSION$)",
+    "description": "Dropdown entry that always follows the newest supported Java version.",
+    "placeholders": {
+      "version": { "content": "$1", "example": "27" }
+    }
+  }
+}
