@@ -10,9 +10,6 @@ const SUPPORTED_VERSIONS = Array.from(
   { length: LATEST_VERSION - OLDEST_VERSION + 1 },
   (_, i) => LATEST_VERSION - i
 );
-// JDK 10 was the last Oracle JDK whose docs included JavaFX, so its package -> module map
-// is used to place old JavaFX pages into openjfx.io's module-based layout.
-const JAVAFX_MODULE_MAP_VERSION = 10;
 
 const parseVersion = value => {
   const version = parseInt(value, 10);
@@ -21,6 +18,9 @@ const parseVersion = value => {
 
 // Versions 11+ put the module name into the URL, so they need package -> module maps.
 const needsModuleMaps = version => version >= 11;
+// The module maps (files in json/) createRewriter needs for `version`: the JDK's and JavaFX's.
+// openjfx.io has never moved a package between modules, so one JavaFX map fits all versions.
+const moduleMapFiles = version => [`json/modules-v${version}.json`, 'json/modules-javafx.json'];
 
 // Turns the [{package, module}] arrays from json/modules-v*.json into a lookup object.
 const toModuleMap = entries => entries.reduce((map, { package: pkg, module }) => {
@@ -34,18 +34,23 @@ const toPackageName = path => path.replace(/\//g, '.');
 const twoDigitVersionsBefore = version =>
   Array.from({ length: version - 10 }, (_, i) => 10 + i).join('|');
 
-// Java 12+ share one shape: old pages (optionally already module-based) move to the
-// module-based docs of `version`, old JavaFX pages move to openjfx.io.
+// Java 11+: any older page, flat or module-based, from the JDK docs or the old JavaFX docs.
+// Where it goes is decided by its package: to Oracle if the target JDK has it, otherwise to
+// openjfx.io if JavaFX has it (e.g. JavaFX pages inside the Java 9/10 docs, or
+// netscape.javascript, which moved from the JDK to JavaFX in 24). Unknown packages stay.
 const createModularRewriter = (version, moduleMap, javaFxModuleMap) => {
   const older = twoDigitVersionsBefore(version);
-  const javaFxPattern = new RegExp(String.raw`^https?:\/\/docs\.oracle\.com\/(?:javafx\/2|(?:en\/java\/)?javase\/(?:[89]|${older})\/javafx)\/api\/(?:((?:java|jdk)\.(?:\w|\.)+)\/)?([a-z0-9_/]+)\/`);
-  const javaPattern = new RegExp(String.raw`^https?:\/\/docs\.oracle\.com\/(?:en\/java\/)?javase\/(?:[6789]|${older}|1\.(?:5\.0|4\.2|3))\/docs\/api\/(?:((?:java|jdk)\.(?:\w|\.)+)\/)?([a-z0-9_/]+)\/`);
-  return url => {
-    if (url.includes('javafx')) {
-      return url.replace(javaFxPattern, (_, module, path) => `https://openjfx.io/javadoc/${version}/${module || javaFxModuleMap[toPackageName(path)]}/${path}/`);
+  const pattern = new RegExp(String.raw`^https?:\/\/docs\.oracle\.com\/(?:javafx\/2|(?:en\/java\/)?javase\/(?:[6789]|${older}|1\.(?:5\.0|4\.2|3))\/(?:docs|javafx))\/api\/(?:(?:java|jdk|javafx)\.[\w.]+\/)?([a-z0-9_/]+)\/`);
+  return url => url.replace(pattern, (match, path) => {
+    const pkg = toPackageName(path);
+    if (Object.hasOwn(moduleMap, pkg)) {
+      return `https://docs.oracle.com/en/java/javase/${version}/docs/api/${moduleMap[pkg]}/${path}/`;
     }
-    return url.replace(javaPattern, (_, module, path) => `https://docs.oracle.com/en/java/javase/${version}/docs/api/${module || moduleMap[toPackageName(path)]}/${path}/`);
-  };
+    if (Object.hasOwn(javaFxModuleMap, pkg)) {
+      return `https://openjfx.io/javadoc/${version}/${javaFxModuleMap[pkg]}/${path}/`;
+    }
+    return match;
+  });
 };
 
 // Returns a function mapping a docs URL to its counterpart in `version`'s docs, or returning
@@ -54,20 +59,15 @@ const createModularRewriter = (version, moduleMap, javaFxModuleMap) => {
 const createRewriter = (version, moduleMap = {}, javaFxModuleMap = {}) => {
   switch (version) {
     case 8:
-      return url => url.replace(/^https?\:\/\/docs\.oracle\.com\/javase\/(?:[678]|(?:1\.(?:(?:5\.0)|(?:4\.2)|[3])))/, 'https://docs.oracle.com/javase/8');
+      return url => url
+        .replace(/^https?\:\/\/docs\.oracle\.com\/javase\/(?:[678]|(?:1\.(?:(?:5\.0)|(?:4\.2)|[3])))/, 'https://docs.oracle.com/javase/8')
+        .replace(/^https?:\/\/docs\.oracle\.com\/javafx\/2\/api\//, 'https://docs.oracle.com/javase/8/javafx/api/');
     case 9:
       return url => url.replace(/^https?\:\/\/docs\.oracle\.com\/(?:javafx\/2|(?:javafx|javase)\/(?:[6789]|(?:1\.(?:(?:5\.0)|(?:4\.2)|[3])))\/(?:docs|javafx))/, 'https://docs.oracle.com/javase/9/docs');
     case 10:
       return url => url.replace(/^https?\:\/\/docs\.oracle\.com\/(?:javafx\/2|(?:javafx|javase)\/(?:[6789]|10|(?:1\.(?:(?:5\.0)|(?:4\.2)|[3])))\/(?:docs|javafx))/, 'https://docs.oracle.com/javase/10/docs');
-    case 11:
-      return url => {
-        if (url.includes('javafx')) {
-          return url.replace(/^https?\:\/\/docs\.oracle\.com\/(?:javafx\/2|javase\/(?:[89]|10)\/javafx)\/api\/([a-z0-9_/]+)\//, (_, path) => `https://openjfx.io/javadoc/11/${javaFxModuleMap[toPackageName(path)]}/${path}/`);
-        }
-        return url.replace(/^https?\:\/\/docs\.oracle\.com\/javase\/(?:[6789]|10|(?:1\.(?:(?:5\.0)|(?:4\.2)|[3])))\/docs\/api\/([a-z0-9_/]+)\//, (_, path) => `https://docs.oracle.com/en/java/javase/11/docs/api/${moduleMap[toPackageName(path)]}/${path}/`);
-      };
     default:
-      if (version >= 12 && version <= LATEST_VERSION) {
+      if (version >= 11 && version <= LATEST_VERSION) {
         return createModularRewriter(version, moduleMap, javaFxModuleMap);
       }
       throw new Error(`Invalid version ${version}`);
@@ -79,9 +79,9 @@ if (typeof module !== 'undefined' && module.exports) {
     OLDEST_VERSION,
     LATEST_VERSION,
     SUPPORTED_VERSIONS,
-    JAVAFX_MODULE_MAP_VERSION,
     parseVersion,
     needsModuleMaps,
+    moduleMapFiles,
     toModuleMap,
     createRewriter,
   };

@@ -101,8 +101,8 @@ const loadTargetDocSet = async version => {
 
 const loadRewriter = async version => {
   if (!rules.needsModuleMaps(version)) return rules.createRewriter(version);
-  const load = async v => rules.toModuleMap(JSON.parse(await readFile(join(ROOT, 'json', `modules-v${v}.json`), 'utf8')));
-  return rules.createRewriter(version, await load(version), await load(rules.JAVAFX_MODULE_MAP_VERSION));
+  const load = async file => rules.toModuleMap(JSON.parse(await readFile(join(ROOT, file), 'utf8')));
+  return rules.createRewriter(version, ...await Promise.all(rules.moduleMapFiles(version).map(load)));
 };
 
 const classify = (page, sourceVersion, rewritten, target, targetVersion) => {

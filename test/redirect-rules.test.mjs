@@ -4,10 +4,10 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import rules from '../redirect-rules.js';
 
-const loadModuleJson = version =>
-  JSON.parse(readFileSync(new URL(`../json/modules-v${version}.json`, import.meta.url), 'utf8'));
+const loadJson = file => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
+const loadModuleJson = version => loadJson(rules.moduleMapFiles(version)[0]);
 const rewriterFor = version => rules.needsModuleMaps(version)
-  ? rules.createRewriter(version, rules.toModuleMap(loadModuleJson(version)), rules.toModuleMap(loadModuleJson(10)))
+  ? rules.createRewriter(version, ...rules.moduleMapFiles(version).map(file => rules.toModuleMap(loadJson(file))))
   : rules.createRewriter(version);
 
 // [target version, source URL, expected URL]. Expected URLs were verified to exist.
@@ -31,6 +31,15 @@ const cases = [
   // package summaries and fragments
   [25, 'https://docs.oracle.com/javase/8/docs/api/java/util/package-summary.html', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/package-summary.html'],
   [25, 'https://docs.oracle.com/javase/8/docs/api/java/lang/String.html#length--', 'https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#length--'],
+  // JavaFX 2 -> Java 8's JavaFX docs
+  [8, 'https://docs.oracle.com/javafx/2/api/javafx/scene/control/Accordion.html', 'https://docs.oracle.com/javase/8/javafx/api/javafx/scene/control/Accordion.html'],
+  // JavaFX pages inside the Java 9/10 docs -> openjfx.io
+  [11, 'https://docs.oracle.com/javase/9/docs/api/javafx/scene/AccessibleAction.html', 'https://openjfx.io/javadoc/11/javafx.graphics/javafx/scene/AccessibleAction.html'],
+  [27, 'https://docs.oracle.com/javase/10/docs/api/javafx/scene/control/Dialog.html', 'https://openjfx.io/javadoc/27/javafx.controls/javafx/scene/control/Dialog.html'],
+  // netscape.javascript: in the JDK until 25, only in JavaFX from 26
+  [23, 'https://docs.oracle.com/javase/8/javafx/api/netscape/javascript/JSObject.html', 'https://docs.oracle.com/en/java/javase/23/docs/api/jdk.jsobject/netscape/javascript/JSObject.html'],
+  [26, 'https://docs.oracle.com/javase/9/docs/api/netscape/javascript/JSObject.html', 'https://openjfx.io/javadoc/26/jdk.jsobject/netscape/javascript/JSObject.html'],
+  [27, 'https://docs.oracle.com/en/java/javase/21/docs/api/jdk.jsobject/netscape/javascript/JSObject.html', 'https://openjfx.io/javadoc/27/jdk.jsobject/netscape/javascript/JSObject.html'],
   // http
   [27, 'http://docs.oracle.com/javase/7/docs/api/java/lang/Object.html', 'https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/Object.html'],
 ];
@@ -52,6 +61,9 @@ test('pages that are as new as the target or not Javadoc pages stay unchanged', 
       'https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/String.html',
       'https://docs.oracle.com/javase/tutorial/index.html',
       'https://docs.oracle.com/en/java/javase/21/index.html',
+      // package no longer in the JDK or JavaFX: no pointless rewrite
+      'https://docs.oracle.com/javase/8/docs/api/org/omg/CORBA/ORB.html',
+      'https://docs.oracle.com/en/java/javase/11/docs/api/jdk.javadoc/com/sun/javadoc/Doc.html',
     ],
   };
   for (const [version, urls] of Object.entries(unchanged)) {
@@ -61,15 +73,19 @@ test('pages that are as new as the target or not Javadoc pages stay unchanged', 
 });
 
 test('every package of every module map is rewritten to its module', () => {
+  const javaFxModules = loadJson('json/modules-javafx.json');
   for (const version of rules.SUPPORTED_VERSIONS.filter(rules.needsModuleMaps)) {
     const rewrite = rewriterFor(version);
-    for (const { package: pkg, module } of loadModuleJson(version)) {
+    const jdk = loadModuleJson(version);
+    const jdkPackages = new Set(jdk.map(e => e.package));
+    const expectations = [
+      ...jdk.map(e => [e, `https://docs.oracle.com/en/java/javase/${version}/docs/api/`]),
+      ...javaFxModules.filter(e => !jdkPackages.has(e.package)).map(e => [e, `https://openjfx.io/javadoc/${version}/`]),
+    ];
+    for (const [{ package: pkg, module }, base] of expectations) {
       const path = pkg.replace(/\./g, '/');
       const source = `https://docs.oracle.com/javase/8/docs/api/${path}/package-summary.html`;
-      const expected = pkg.startsWith('javafx')
-        ? null // JavaFX lives on openjfx.io, covered by the corpus check
-        : `https://docs.oracle.com/en/java/javase/${version}/docs/api/${module}/${path}/package-summary.html`;
-      if (expected) assert.equal(rewrite(source), expected, `Java ${version}: ${pkg}`);
+      assert.equal(rewrite(source), `${base}${module}/${path}/package-summary.html`, `Java ${version}: ${pkg}`);
     }
   }
 });
@@ -87,10 +103,11 @@ test('versions', () => {
   assert.throws(() => rules.createRewriter(rules.LATEST_VERSION + 1));
 });
 
-test('a module map exists for every modular version', () => {
-  for (const version of [rules.JAVAFX_MODULE_MAP_VERSION, ...rules.SUPPORTED_VERSIONS.filter(rules.needsModuleMaps)]) {
-    const entries = loadModuleJson(version);
-    assert.ok(entries.length > 200, `Java ${version} has ${entries.length} packages`);
-    assert.ok(entries.every(e => typeof e.package === 'string' && typeof e.module === 'string'));
+test('the module maps of every modular version exist', () => {
+  for (const version of rules.SUPPORTED_VERSIONS.filter(rules.needsModuleMaps)) {
+    const [jdk, javaFx] = rules.moduleMapFiles(version).map(loadJson);
+    assert.ok(jdk.length > 200, `Java ${version} has ${jdk.length} packages`);
+    assert.ok(javaFx.length > 30, `JavaFX has ${javaFx.length} packages`);
+    assert.ok([...jdk, ...javaFx].every(e => typeof e.package === 'string' && typeof e.module === 'string'));
   }
 });

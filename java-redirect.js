@@ -1,8 +1,8 @@
 // Background script: WebExtension glue around the pure rules in redirect-rules.js,
 // which the manifest loads first.
 
-const loadModuleMap = async version => {
-  const response = await fetch(browser.runtime.getURL(`json/modules-v${version}.json`));
+const loadModuleMap = async file => {
+  const response = await fetch(browser.runtime.getURL(file));
   return toModuleMap(await response.json());
 };
 
@@ -11,10 +11,7 @@ const getRewriter = async storedVersion => {
   if (!needsModuleMaps(version)) {
     return createRewriter(version);
   }
-  const [moduleMap, javaFxModuleMap] = await Promise.all([
-    loadModuleMap(version),
-    loadModuleMap(JAVAFX_MODULE_MAP_VERSION),
-  ]);
+  const [moduleMap, javaFxModuleMap] = await Promise.all(moduleMapFiles(version).map(loadModuleMap));
   return createRewriter(version, moduleMap, javaFxModuleMap);
 };
 
